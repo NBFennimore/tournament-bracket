@@ -4,12 +4,18 @@ import { v4 as uuidv4 } from 'uuid';
 import type { Tournament, TournamentFormat, Player, Score, Match } from '../types/tournament';
 import { generateSingleElimBracket, advanceWinner } from '../utils/bracketGenerator';
 import { generateDoubleElimBracket } from '../utils/doubleElimGenerator';
+import { generatePools, generatePoolMatches, seedPlayersFromPools } from '../utils/poolGenerator';
 
 interface TournamentStore {
   tournament: Tournament | null;
   activeMatchId: string | null;
+  activePoolMatchId: string | null;
 
-  createTournament: (name: string, format: TournamentFormat) => void;
+  createTournament: (
+    name: string,
+    format: TournamentFormat,
+    poolOptions?: { numPools: number; advancePerPool: number }
+  ) => void;
   addPlayer: (name: string) => void;
   addPlayers: (names: string[]) => void;
   removePlayer: (id: string) => void;
@@ -17,6 +23,14 @@ interface TournamentStore {
   reorderPlayers: (orderedIds: string[]) => void;
   randomizeSeeds: () => void;
   confirmSeeding: () => void;
+
+  // Pool play
+  startPoolPlay: () => void;
+  selectPoolWinner: (matchId: string, winnerId: string, score?: Score) => void;
+  clearPoolMatch: (matchId: string) => void;
+  finalizePoolPlay: () => void;
+  openPoolScoreModal: (matchId: string) => void;
+  closePoolScoreModal: () => void;
 
   selectWinner: (matchId: string, winnerId: string, score?: Score) => void;
   clearMatch: (matchId: string) => void;
@@ -44,8 +58,9 @@ export const useTournamentStore = create<TournamentStore>()(
     (set, get) => ({
       tournament: null,
       activeMatchId: null,
+      activePoolMatchId: null,
 
-      createTournament(name, format) {
+      createTournament(name, format, poolOptions) {
         set({
           tournament: {
             id: uuidv4(),
@@ -58,6 +73,11 @@ export const useTournamentStore = create<TournamentStore>()(
             losersRounds: 0,
             createdAt: Date.now(),
             completedAt: null,
+            hasPoolPlay: !!poolOptions,
+            numPools: poolOptions?.numPools ?? 2,
+            advancePerPool: poolOptions?.advancePerPool ?? 2,
+            pools: [],
+            poolMatches: [],
           },
         });
       },
@@ -163,6 +183,85 @@ export const useTournamentStore = create<TournamentStore>()(
         });
       },
 
+      // ── Pool play ──────────────────────────────────────────────────
+      startPoolPlay() {
+        set((state) => {
+          if (!state.tournament) return state;
+          const { players, numPools } = state.tournament;
+          const pools = generatePools(players, numPools);
+          const poolMatches = pools.flatMap(generatePoolMatches);
+          return {
+            tournament: {
+              ...state.tournament,
+              status: 'pools',
+              pools,
+              poolMatches,
+            },
+          };
+        });
+      },
+
+      selectPoolWinner(matchId, winnerId, score) {
+        set((state) => {
+          if (!state.tournament) return state;
+          const poolMatches = state.tournament.poolMatches.map((m) => {
+            if (m.id !== matchId) return m;
+            return { ...m, winnerId, score: score ?? null, status: 'complete' as const };
+          });
+          return {
+            tournament: { ...state.tournament, poolMatches },
+            activePoolMatchId: null,
+          };
+        });
+      },
+
+      clearPoolMatch(matchId) {
+        set((state) => {
+          if (!state.tournament) return state;
+          const poolMatches = state.tournament.poolMatches.map((m) => {
+            if (m.id !== matchId) return m;
+            return { ...m, winnerId: null, score: null, status: 'ready' as const };
+          });
+          return { tournament: { ...state.tournament, poolMatches } };
+        });
+      },
+
+      finalizePoolPlay() {
+        set((state) => {
+          if (!state.tournament) return state;
+          const { pools, poolMatches, advancePerPool } = state.tournament;
+
+          // Build ordered player IDs from pool standings
+          const orderedIds = seedPlayersFromPools(pools, poolMatches, advancePerPool);
+
+          // Re-seed players: only advancing players get a seed, in order
+          const playerMap = new Map(state.tournament.players.map((p) => [p.id, p]));
+          const players: Player[] = orderedIds
+            .map((id, i) => {
+              const p = playerMap.get(id);
+              return p ? { ...p, seed: i + 1 } : null;
+            })
+            .filter(Boolean) as Player[];
+
+          return {
+            tournament: {
+              ...state.tournament,
+              status: 'seeding',
+              players,
+            },
+          };
+        });
+      },
+
+      openPoolScoreModal(matchId) {
+        set({ activePoolMatchId: matchId });
+      },
+
+      closePoolScoreModal() {
+        set({ activePoolMatchId: null });
+      },
+
+      // ── Bracket ────────────────────────────────────────────────────
       selectWinner(matchId, winnerId, score) {
         set((state) => {
           if (!state.tournament) return state;
