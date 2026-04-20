@@ -1,6 +1,6 @@
 export type BracketSide = 'winners' | 'losers' | 'grand-finals';
 export type TournamentFormat = 'single' | 'double';
-export type TournamentStatus = 'setup' | 'seeding' | 'active' | 'complete';
+export type TournamentStatus = 'setup' | 'pools' | 'seeding' | 'active' | 'complete';
 export type MatchStatus = 'pending' | 'ready' | 'complete';
 
 export interface Player {
@@ -33,6 +33,30 @@ export interface Match {
   isGrandFinalsReset: boolean;
 }
 
+export interface Pool {
+  id: string;
+  name: string;      // "Pool A", "Pool B", …
+  playerIds: string[];
+}
+
+export interface PoolMatch {
+  id: string;
+  poolId: string;
+  player1Id: string;
+  player2Id: string;
+  winnerId: string | null;
+  score: Score | null;
+  status: 'ready' | 'complete';
+}
+
+export interface PoolStanding {
+  playerId: string;
+  wins: number;
+  losses: number;
+  gamesFor: number;
+  gamesAgainst: number;
+}
+
 export interface Tournament {
   id: string;
   name: string;
@@ -44,4 +68,10 @@ export interface Tournament {
   losersRounds: number;
   createdAt: number;
   completedAt: number | null;
+  // Pool play (optional)
+  hasPoolPlay: boolean;
+  numPools: number;
+  advancePerPool: number;
+  pools: Pool[];
+  poolMatches: PoolMatch[];
 }
