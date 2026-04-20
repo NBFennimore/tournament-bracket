@@ -71,6 +71,7 @@ export function SeedingManager() {
   const reorderPlayers = useTournamentStore((s) => s.reorderPlayers);
   const randomizeSeeds = useTournamentStore((s) => s.randomizeSeeds);
   const confirmSeeding = useTournamentStore((s) => s.confirmSeeding);
+  const startPoolPlay = useTournamentStore((s) => s.startPoolPlay);
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -170,7 +171,7 @@ export function SeedingManager() {
 
         {/* Confirm */}
         <button
-          onClick={confirmSeeding}
+          onClick={tournament?.hasPoolPlay ? startPoolPlay : confirmSeeding}
           className="w-full py-4 text-base tracking-[0.2em] transition-all"
           style={{
             fontFamily: 'Bebas Neue',
@@ -188,7 +189,7 @@ export function SeedingManager() {
             ((e.target as HTMLElement).style.background = '#ffd700')
           }
         >
-          GENERATE BRACKET →
+          {tournament?.hasPoolPlay ? 'START POOL PLAY →' : 'GENERATE BRACKET →'}
         </button>
       </div>
     </div>
