@@ -229,12 +229,10 @@ export const useTournamentStore = create<TournamentStore>()(
       finalizePoolPlay() {
         set((state) => {
           if (!state.tournament) return state;
-          const { pools, poolMatches, advancePerPool } = state.tournament;
+          const { pools, poolMatches, advancePerPool, format } = state.tournament;
 
-          // Build ordered player IDs from pool standings
+          // Seed advancing players by pool placement (cross-pool interleaved)
           const orderedIds = seedPlayersFromPools(pools, poolMatches, advancePerPool);
-
-          // Re-seed players: only advancing players get a seed, in order
           const playerMap = new Map(state.tournament.players.map((p) => [p.id, p]));
           const players: Player[] = orderedIds
             .map((id, i) => {
@@ -243,11 +241,31 @@ export const useTournamentStore = create<TournamentStore>()(
             })
             .filter(Boolean) as Player[];
 
+          if (players.length < 2) return state;
+
+          // Generate bracket directly — skip manual seeding screen
+          const matches =
+            format === 'double'
+              ? generateDoubleElimBracket(players)
+              : generateSingleElimBracket(players);
+
+          const wbMatches = matches.filter((m) => m.bracket === 'winners');
+          const lbMatches = matches.filter((m) => m.bracket === 'losers');
+          const winnersRounds = wbMatches.length > 0
+            ? Math.max(...wbMatches.map((m) => m.round))
+            : 0;
+          const losersRounds = lbMatches.length > 0
+            ? Math.max(...lbMatches.map((m) => m.round))
+            : 0;
+
           return {
             tournament: {
               ...state.tournament,
-              status: 'seeding',
+              status: 'active',
               players,
+              matches,
+              winnersRounds,
+              losersRounds,
             },
           };
         });
